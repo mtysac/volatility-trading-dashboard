@@ -4,6 +4,7 @@ import threading
 import time
 import pandas as pd
 import numpy as np
+from scipy import stats
 import matplotlib.pyplot as plt
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from ibapi.client import EClient
@@ -363,4 +364,134 @@ class ImpliedVolatilityDashboard:
 
         self.reversion_label.config(text=reversion, foreground=rcolor)
 
-    
+    def analyze_volatility(self):
+
+        if self.equity_data is None or self.volatility_data is None:
+            messagebox.showerror("Error", "No iVol data is available for analysis")
+            return
+        
+        self.log_message("Analyzing iVol Data")
+
+        vol_forward_30d = self.volatility_data['implied_vol'].rolling(window=30, min_periods=1).mean().shift(-30)
+
+        analysis_df = pd.DataFrame({
+            'current_iv': self.volatility_data['implied_vol'],
+            'forward_30d_vol': vol_forward_30d,
+            'vol_diff': vol_forward_30d - self.volatility_data['implied_vol'],
+            'vol_percentile': self.volatility_data['iv_percentile']
+        })
+
+        analysis_df = analysis_df.dropna()
+
+        if len(analysis_df) < 30:
+            self.log_message("Insufficient iVol Data for Analysis")
+            return
+        
+        slope1, intercept1, r_value1, p_value1, std_error1 = stats.linregress(
+            analysis_df['current_vol'], analysis_df['forward_30d_vol']
+        )
+
+        slope2, intercept2, r_value2, p_value2, std_error2 = stats.linregress(
+            analysis_df['current_vol'], analysis_df['vol_diff']
+        )
+
+        if slope1 != 1:
+            intersection_x = intercept1 / (1-slope1)
+        else:
+            intersection_x = analysis_df['current_vol'].median()
+
+        high_vol_regime = analysis_df['current_vol'] > intersection_x
+        low_vol_regime = analysis_df['current_vol'] <= intersection_x
+
+        if high_vol_regime.sum() > 10:
+            slope_high, intercept_high, r_high, p_high, std_error_high = stats.linregress(
+                analysis_df.loc[high_vol_regime, 'current_vol'], analysis_df.loc[high_vol_regime, 'vol_diff']
+            )
+        else:
+            slope_high = intercept_high = r_high = p_high = std_error_high = None
+
+        if low_vol_regime.sum() > 10:
+            slope_low, intercept_low, r_low, p_low, std_error_low = stats.linregress(
+                analysis_df.loc[low_vol_regime, 'current_vol'], analysis_df.loc[low_vol_regime, 'vol_diff']
+            )
+        else:
+            slope_low = intercept_low = r_low = p_low = std_error_low = None
+        
+        self.ax1.clear()
+        self.ax2.clear()
+        self.ax3.clear()
+
+        self.ax1.scatter(analysis_df['current_vol'], analysis_df['forward_30d_vol'], alpha=6, s=20)
+        
+        x_range = np.linspace(analysis_df['current_vol'].min(), analysis_df['current_vol'].max(), 100)
+        y_pred1 = slope1 * x_range + intercept1
+
+        self.ax1.plot(x_range, y_pred1, 'r-', linewidth=2, label=f"Regression R^2 = {r_value1**2:.3f}")
+
+        min_val = min(analysis_df['current_vol'].min(), analysis_df['forward_30d_vol'].min())
+        max_val = max(analysis_df['current_vol'].max(), analysis_df['forward_30d_vol'].max())
+        self.ax1.plot([min_val, max_val], [min_val, max_val], 'k--', linewidth=1, alpha=.7, label="y=x (No Change)")
+
+        self.ax1.set_xlabel("Current Implied Volatility")
+        self.ax1.set_ylabel("30-Day Forward Average iVOL")
+        self.ax1.set_title(f"Forward iVOL vs Current iVOL \n y = {slope1:.3f}x + {intercept1}, R^2 = {r_value1**2:.3f}")
+        self.ax1.legend()
+        self.ax1.grid(True, alpha=.3)
+
+        self.ax2.scatter(analysis_df.loc[high_vol_regime, 'current_vol'], 
+                         analysis_df.loc[high_vol_regime, 'vol_diff'], 
+                         alpha=.6, s=20, color='red', label="High Vol Regime")
+        
+        self.ax2.scatter(analysis_df.loc[low_vol_regime, 'current_vol'], 
+                         analysis_df.loc[low_vol_regime, 'vol_diff'],
+                         alpha=.6, s=20, color='green', label="Low Vol Regime")
+        
+        if slope_high is not None:
+            x_high = analysis_df.loc[high_vol_regime, 'current_vol']
+            if len(x_high) > 0:
+                x_range_high = np.linspace(x_high.min(), x_high.max(), 100)
+                y_pred_high = slope_high * x_range_high + intercept_high
+                self.ax2.plot(x_range_high, y_pred_high, 'r-', linewidth=2, 
+                              label=f"High Vol R^2 = {r_high**2:.3f}")
+        if slope_low is not None:
+            x_low = analysis_df.loc[low_vol_regime, 'current_vol']
+            if len(x_low) > 0:
+                x_range_low = np.linspace(x_low.min(), x_low.max(), 100)
+                y_pred_low = slope_low * x_range_low + intercept_low
+                self.ax2.plot(x_range_low, y_pred_low, 'g-', linewidth=2, 
+                              label=f"Low Vol R^2 = {r_low**2:.3f}")
+                
+        self.ax2.axhline(y = 0, color = 'k', linestyle = '--', linewidth=1, alpha=.7, label="No Change (y=0)")
+        self.ax2.axvline(x = intersection_x, color = 'g', linestyle = ':', linewidth=1, alpha=.7, 
+                         label=f"Regime Split (Vol={intersection_x:.3f})")
+        
+        self.ax2.set_xlabel("Current Implied Volatility")
+        self.ax2.set_ylabel("Vol Difference (Forward - Current)") # neg = less, pos = more
+        self.ax2.set_title("Vol Difference vs Current Vol (Regime Analysis)")
+        self.ax2.legend()
+        self.ax2.grid(True, alpha=.3)
+
+        self.ax3.plot(self.volatility_data.index, self.volatility_data['implied_vol'], 
+                      label="Implied Volatility", linewidth=1)
+        
+        vol_75th = self.volatility_data['implied_vol'].quantile(.75) # this is how you can do the try yourself but with ifelse statements
+        vol_25th = self.volatility_data['implied_vol'].quantile(.25)
+
+        self.ax3.axhline(y=vol_75th, color='red', linestyle='--', alpha=.7, label="75th Percentile")
+        self.ax3.axhline(y=vol_25th, color='green', linestyle='--', alpha=.7, label="25th Percentile")
+        self.ax3.axhline(y=self.volatility_data['implied_vol'].mean(), color='black', linestyle='-', alpha=.7, label="Mean")
+
+        if self.current_implied_vol is not None:
+            self.ax3.scatter(self.volatility_data.index[-1], self.current_implied_vol, 
+                             color='red', s=100, zorder=5, label="Current iVOL")
+        
+        self.ax3.set_xlabel("Date")
+        self.ax3.set_ylabel("Implied Volatility")
+        self.ax3.set_title("Implied Volatility Time Series with Regime Bands")
+        self.ax3.legend()
+        self.ax3.grid(True, alpha=.3)
+        self.ax3.tick_params(axis='x', rotation=45)
+
+        self.fig.tight_layout()
+        self.canvas.draw()
+
