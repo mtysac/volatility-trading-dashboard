@@ -3,6 +3,7 @@ from tkinter import ttk, messagebox, scrolledtext
 import threading
 import time
 import pandas as pd
+import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from ibapi.client import EClient
@@ -236,9 +237,9 @@ class ImpliedVolatilityDashboard:
             barSizeSetting = "1 day", 
             whatToShow = "OPTION_IMPLIED_VOLATILITY", 
             useRTH = 1, 
-            formDate = 1, 
+            formatDate = 1, 
             keepUpToDate = False, 
-            chartOption = []
+            chartOptions = []
         )
 
         timeout = 15
@@ -269,3 +270,97 @@ class ImpliedVolatilityDashboard:
         else:
             self.log_message("No iVol Data Received - May Not Be Available for Symbol")
             self.equity_data = None
+    
+    def process_implied_volatility(self):
+        if self.equity_data is not None:
+            return
+        
+        self.log_message("Processing iVol data...")
+        self.log_message("All iVol Data is Annualized")
+
+        self.equity_data['implied_vol'] = self.equity_data['close']*np.sqrt(self.vol_annualization)
+        
+        self.equity_data['iv_percentile'] = self.equity_data['implied_vol'].rolling(window=252).rank(pct=True)
+
+        self.current_implied_vol = self.equity_data['implied_vol'].iloc[-1] if len(self.equity_data) > 0 else None
+
+        self.volatility_data = self.equity_data[['implied_vol', 'iv_percentile']].copy()
+
+        self.update_current_vol_display()
+
+        if self.current_implied_vol is not None:
+            self.log_message(f"Current iVol: {self.current_implied_vol:.4f} ({self.current_implied_vol*100:.2f}%)")
+            self.log_message(f"IV Range: {self.equity_data['implied_vol'].min():.4f} - {self.equity_data['implied_vol'].max():.4f}")
+        else:
+            self.log_message("Failed to Process iVol Data")
+
+        def update_current_vol_display(self):
+            if self.current_implied_vol is not None:
+                self.current_vol_label.config(text=f"{self.current_implied_vol*100:.2f}%")
+                self.computation_label.config(text="Annualized by root (252) factor")
+
+                if self.equity_data is not None:
+                    vol_min = self.equity_data['implied_vol'].min()
+                    vol_max = self.equity_data['implied_vol'].max()
+                    vol_mean = self.equity_data['implied_vol'].mean()
+                    range_text = f"Min: {vol_min*100:.2f}% | Max: {vol_max*100:.2f}% | Mean: {vol_mean*100:.2f}%"
+                else:
+                    range_text = "N/A"
+                
+                self.vol_range_label.config(text=range_text)
+
+                # try later: make this based on percentile (25%, 75%)
+                if self.current_implied_vol > .4:
+                    self.current_vol_label.config(foreground="red")
+                elif self.current_implied_vol < .15:
+                    self.current_vol_label.config(foreground="green")
+                else:
+                    self.current_vol_label.config(foreground="black")
+
+                self.update_regime_analysis()
+            else:
+                self.current_vol_label.config(text="N/A", foreground="black")
+                self.vol_computation_label.config(text="No data")
+                self.vol_range_label.config(text="N/A")
+                self.regime_label.config(text="N/A")
+                self.percentile_label.config(text="N/A")
+                self.reversion_label.config(text="N/A")
+
+    def update_regime_analysis(self):
+        if self.volatility_data is None or self.current_implied_vol is None:
+            return
+        
+        current_percentile = self.volatility_data['iv_percentile'].iloc[-1]
+
+        if current_percentile > .8:
+            regime = "HIGH iVOL"
+            color = "red"
+        elif current_percentile > .6:
+            regime = "ABOVE AVG iVOL"
+            color = "orange"
+        elif current_percentile > .4:
+            regime = "NORMAL iVOL"
+            color = "black"
+        elif current_percentile > .2:
+            regime = "BELOW AVG iVOL"
+            color = "blue"
+        else:
+            regime = "LOW iVOL"
+            color = "green"
+        
+        self.regime_label.config(text=regime, foreground=color)
+        self.percentile_label.config(text=f"{current_percentile:.1%}")
+
+        if current_percentile > .8:
+            reversion = "EXPECT MEAN REVERSION DOWN"
+            rcolor = 'blue'
+        elif current_percentile < .2:
+            reversion = "EXPECT MEAN REVERSION UP"
+            rcolor = 'orange'
+        else:
+            reversion = "NEUTRAL"
+            rcolor = 'black'
+
+        self.reversion_label.config(text=reversion, foreground=rcolor)
+
+    
