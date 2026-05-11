@@ -36,3 +36,31 @@ class IBApp(EWrapper, EClient):
 
     def historicalDataEnd(self, reqId, start, end):
         print(f"Historical data has been received for reqId {reqId}")
+
+class ImpliedVolatilityDashboard:
+
+    def __init__(self, root):
+
+        self.root = root
+
+        self.root.title("Implied Volatility Trading Dashboard")
+        self.root.geometry("1400x1200") # window size
+
+        self.option_data = None
+        self.volatility_data = None
+        self.current_implied_vol = None
+
+        self.ib_app = IBApp() # handle requests to server
+        self.connected = False
+
+        self.vol_annualization = 252 # scaling of implied volatility
+
+        self.setup_ui() # buttons, charts, etc
+
+    def create_equity_contract(self, symbol):
+        contract = Contract()
+        contract.symbol = symbol.upper()
+        contract.secType = "STK"
+        contract.exchange = "SMART"
+        contract.currency = "USD"
+        return contract
