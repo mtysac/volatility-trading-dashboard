@@ -158,3 +158,59 @@ class ImpliedVolatilityDashboard:
         self.fig, (self.ax1, self.ax2, self.ax3) = plt.subplots(1, 3, figsize=(18, 6))
         self.canvas = FigureCanvasTkAgg(self.fig, plot_frame)
         self.canvas.get_tk_widget().grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+
+        def log_message(self, message):
+            timestamp = datetime.now().strftime("%H:%M:%S")
+            self.status_text.insert(tk.END, f"[{timestamp}] {message}\n")
+            self.status_text.see(tk.END)
+            self.root.update_idletasks()
+
+        def connect_ib(self):
+            try:
+                host = self.host_var.get()
+                port = self.port_var.get()
+
+                self.log_message(f"Connecting to IB at {host}:{port}")
+
+                def connect_thread():
+                    try:
+                        self.ib_app.connect(host, int(port), clientId=1)
+                        self.ib_app.run()
+                    except Exception as e:
+                        self.log_message(f"Connection error: {e}")
+                    
+                thread = threading.Thread(target=connect_thread, daemon=True)
+                thread.start()
+
+                for _ in range(50):
+                    if self.ib_app.connected:
+                        break
+                    time.sleep(.1)
+                
+                if self.ib_app.connected:
+                    self.connected = True
+                    self.connect_btn.config(state="disabled")
+                    self.disconnect_btn.config(state="normal")
+                    self.query_btn.config(state="normal")
+                    self.log_message("Successfully connected to IBTWS")
+                else:
+                    self.log_message("Failed to connect to IBTWS")
+
+            except Exception as e:
+                self.log_message(f"Connection error: {e}")
+
+        def disconnect_ib(self):
+            try:
+                self.ib_app.disconnect()
+                self.connected = False
+                self.connect_btn.config(state="normal")
+                self.disconnect_btn.config(state="disabled")
+                self.query_btn.config(state="disabled")
+                self.analyze_btn.config(state="disabled")
+
+                self.current_implied_vol = None
+                self.update_current_vol_display()
+
+                self.log_message("Disconnected from IBTWS")
+            except Exception as e:
+                self.log_message(f"Disconnection error: {e}")
