@@ -32,14 +32,6 @@ class ImpliedVolatilityDashboard:
         self.vol_annualization = 252 # scaling of implied volatility
 
         self.setup_ui() # buttons, charts, etc
-
-    def create_equity_contract(self, symbol):
-        contract = Contract()
-        contract.symbol = symbol.upper()
-        contract.secType = "STK"
-        contract.exchange = "SMART"
-        contract.currency = "USD"
-        return contract
     
     def setup_ui(self):
         main_frame = ttk.Frame(self.root, padding="10")
@@ -125,7 +117,6 @@ class ImpliedVolatilityDashboard:
         self.status_text.see(tk.END)
         self.root.update_idletasks()
 
-        # yfinance provides data directly - no connection management needed
     def get_historical_implied_volatility(self, symbol, duration_str="2 Y"):
         """Get historical implied volatility using Yahoo Finance options data"""
         try:
@@ -184,7 +175,7 @@ class ImpliedVolatilityDashboard:
             except Exception as e:
                 self.log_message(f"Could not fetch options data: {e}")
             
-            # create dataframe with volatility data
+            # create DataFrame with volatility data
             vol_data = pd.DataFrame({
                 'date': rolling_vol.index,
                 'implied_vol': rolling_vol.values
@@ -256,7 +247,7 @@ class ImpliedVolatilityDashboard:
         self.log_message("All volatility data is annualized")
 
         # optimize rolling calculation - use smaller window for faster processing
-        window_size = min(252, len(self.equity_data) // 4)  # use 252 or 25% of data, whichever is smaller
+        window_size = min(252, len(self.equity_data) // 4)  # Use 252 or 25% of data, whichever is smaller
         self.equity_data['iv_percentile'] = self.equity_data['implied_vol'].rolling(window=window_size, min_periods=30).rank(pct=True)
 
         self.current_implied_vol = self.equity_data['implied_vol'].iloc[-1] if len(self.equity_data) > 0 else None
