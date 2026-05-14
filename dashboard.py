@@ -35,7 +35,7 @@ class ImpliedVolatilityDashboard:
     
     def setup_ui(self):
         main_frame = ttk.Frame(self.root, padding="10")
-        main_frame.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+        main_frame.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S)) # pyright: ignore[reportArgumentType]
 
         self.root.columnconfigure(0, weight=1)
         self.root.rowconfigure(0, weight=1)
@@ -46,7 +46,7 @@ class ImpliedVolatilityDashboard:
 
         # data query frame
         data_frame = ttk.LabelFrame(main_frame, text="Data Query", padding="5") # NOT pandas data frame, just a section for user input to query data
-        data_frame.grid(row=1, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
+        data_frame.grid(row=1, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10)) # pyright: ignore[reportArgumentType]
 
         ttk.Label(data_frame, text="Symbol:").grid(row=0, column=0, padx=(0, 5))
         self.symbol_var = tk.StringVar(value="SPY") # default symbol for data query
@@ -64,7 +64,7 @@ class ImpliedVolatilityDashboard:
 
         # vol frame
         vol_frame = ttk.LabelFrame(main_frame, text="Current Volatility Analysis", padding="5")
-        vol_frame.grid(row=2, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
+        vol_frame.grid(row=2, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10)) # pyright: ignore[reportArgumentType]
 
         ttk.Label(vol_frame, text="Current Volatility:").grid(row=0, column=0, padx=(0, 5))
         self.current_vol_label = ttk.Label(vol_frame, text="N/A", font=("Arial", 12, "bold"))
@@ -80,7 +80,7 @@ class ImpliedVolatilityDashboard:
 
         # regime frame
         regime_frame = ttk.LabelFrame(main_frame, text="Volatility Regime Analysis", padding="5")
-        regime_frame.grid(row=3, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
+        regime_frame.grid(row=3, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10)) # pyright: ignore[reportArgumentType]
 
         ttk.Label(regime_frame, text="Current Regime:").grid(row=0, column=0, padx=(0, 5))
         self.regime_label = ttk.Label(regime_frame, text="N/A", font=("Arial", 12, "bold"))
@@ -95,21 +95,21 @@ class ImpliedVolatilityDashboard:
         self.reversion_label.grid(row=0, column=5, padx=(0, 20))
 
         status_frame = ttk.LabelFrame(main_frame, text="Status", padding="5")
-        status_frame.grid(row=4, column=0, sticky=(tk.W, tk.E), pady=(0, 10))
+        status_frame.grid(row=4, column=0, sticky=(tk.W, tk.E), pady=(0, 10)) # pyright: ignore[reportArgumentType]
 
         self.status_text = scrolledtext.ScrolledText(status_frame, height=6, width=80)
-        self.status_text.grid(row=0, column=0, sticky=(tk.W, tk.E))
+        self.status_text.grid(row=0, column=0, sticky=(tk.W, tk.E)) # pyright: ignore[reportArgumentType]
         status_frame.columnconfigure(0, weight=1)
 
         plot_frame = ttk.LabelFrame(main_frame, text="Implied Volatility Analysis Results", padding="5")
-        plot_frame.grid(row=5, column=0, columnspan=2, sticky=(tk.W, tk.E, tk.N, tk.S))
+        plot_frame.grid(row=5, column=0, columnspan=2, sticky=(tk.W, tk.E, tk.N, tk.S)) # pyright: ignore[reportArgumentType]
         plot_frame.columnconfigure(0, weight=1)
         plot_frame.rowconfigure(0, weight=1)
 
         # ax2 diff regression, ax3 time series of implied vol and percentiles
         self.fig, (self.ax1, self.ax2, self.ax3) = plt.subplots(1, 3, figsize=(18, 6))
         self.canvas = FigureCanvasTkAgg(self.fig, plot_frame)
-        self.canvas.get_tk_widget().grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+        self.canvas.get_tk_widget().grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S)) # pyright: ignore[reportArgumentType]
 
     def log_message(self, message):
         timestamp = datetime.now().strftime("%H:%M:%S")
@@ -138,7 +138,7 @@ class ImpliedVolatilityDashboard:
             # calculate historical volatility as proxy for implied volatility
             # this is an approximation since yfinance doesn't provide historical IV
             returns = np.log(hist_data['Close'] / hist_data['Close'].shift(1))
-            rolling_vol = returns.rolling(window=30).std() * np.sqrt(252)  # Annualized
+            rolling_vol = returns.rolling(window=30).std() * np.sqrt(252)  # type: ignore # Annualized
             
             current_iv = None
             # get current options chain for current IV (run in separate try to avoid blocking)
@@ -186,7 +186,7 @@ class ImpliedVolatilityDashboard:
             
             # if we have current IV from options, use it for the most recent data point
             if current_iv is not None and len(vol_data) > 0:
-                vol_data.iloc[-1, vol_data.columns.get_loc('implied_vol')] = current_iv
+                vol_data.iloc[-1, vol_data.columns.get_loc('implied_vol')] = current_iv # pyright: ignore[reportCallIssue, reportArgumentType]
             
             return vol_data
             
@@ -343,13 +343,13 @@ class ImpliedVolatilityDashboard:
         def analysis_thread():
             try:
                 # perform heavy calculations
-                vol_forward_30d = self.volatility_data['implied_vol'].rolling(window=30, min_periods=1).mean().shift(-30)
+                vol_forward_30d = self.volatility_data['implied_vol'].rolling(window=30, min_periods=1).mean().shift(-30) # type: ignore
 
                 analysis_df = pd.DataFrame({
-                    'current_iv': self.volatility_data['implied_vol'],
+                    'current_iv': self.volatility_data['implied_vol'], # type: ignore
                     'forward_30d_vol': vol_forward_30d,
-                    'vol_diff': vol_forward_30d - self.volatility_data['implied_vol'],
-                    'vol_percentile': self.volatility_data['iv_percentile']
+                    'vol_diff': vol_forward_30d - self.volatility_data['implied_vol'], # type: ignore
+                    'vol_percentile': self.volatility_data['iv_percentile'] # type: ignore
                 })
 
                 analysis_df = analysis_df.dropna()
@@ -368,7 +368,7 @@ class ImpliedVolatilityDashboard:
                 )
 
                 if slope1 != 1:
-                    intersection_x = intercept1 / (1-slope1)
+                    intersection_x = intercept1 / (1-slope1) # type: ignore
                 else:
                     intersection_x = analysis_df['current_iv'].median()
 
@@ -462,18 +462,18 @@ class ImpliedVolatilityDashboard:
             self.ax2.legend()
             self.ax2.grid(True, alpha=0.3)
 
-            self.ax3.plot(self.volatility_data.index, self.volatility_data['implied_vol'], 
+            self.ax3.plot(self.volatility_data.index, self.volatility_data['implied_vol'],  # type: ignore
                           label="Implied Volatility", linewidth=1)
             
-            vol_75th = self.volatility_data['implied_vol'].quantile(0.75)
-            vol_25th = self.volatility_data['implied_vol'].quantile(0.25)
+            vol_75th = self.volatility_data['implied_vol'].quantile(0.75) # type: ignore
+            vol_25th = self.volatility_data['implied_vol'].quantile(0.25) # type: ignore
 
             self.ax3.axhline(y=vol_75th, color='red', linestyle='--', alpha=0.7, label="75th Percentile")
             self.ax3.axhline(y=vol_25th, color='green', linestyle='--', alpha=0.7, label="25th Percentile")
-            self.ax3.axhline(y=self.volatility_data['implied_vol'].mean(), color='black', linestyle='-', alpha=0.7, label="Mean")
+            self.ax3.axhline(y=self.volatility_data['implied_vol'].mean(), color='black', linestyle='-', alpha=0.7, label="Mean") # type: ignore
 
             if self.current_implied_vol is not None:
-                self.ax3.scatter(self.volatility_data.index[-1], self.current_implied_vol, 
+                self.ax3.scatter(self.volatility_data.index[-1], self.current_implied_vol,  # type: ignore
                                  color='red', s=100, zorder=5, label="Current Volatility")
             
             self.ax3.set_xlabel("Date")
