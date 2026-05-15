@@ -1,0 +1,3 @@
+# Implied Volatility Trading Dashboard
+
+Followed Roman Paulucci's tutorial on making this dashboard but instead of using Interactive Brokers I used Yahoo Finance for my data.
